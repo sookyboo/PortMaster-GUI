@@ -7,12 +7,13 @@ Nox-specific package. It is deliberately separate from the PortMaster release
 workflow and does not populate `PortMaster/libs.armhf/`.
 
 The image cross-compiles SDL2 for ARMHF with X11 and Wayland video support,
-OpenGL and OpenGL ES context support, and PulseAudio. It exports SDL2 with the
-ARMHF dynamic loader and runtime-library set. SDL2 is the first
-shared library in this experimental bundle; the build can be extended with
-other generally useful PortMaster libraries as dependency inventory supports
-them. Per-port libraries should remain with their ports unless evidence shows
-they are broadly shared. The output is an experiment, not a supported runtime.
+OpenGL and OpenGL ES context support, and PulseAudio. It also packages the
+SDL2 mixer, image, and TTF extensions, ALSA, PNG, JPEG, FreeType, Fontconfig,
+and OpenAL runtime libraries. The output contains the ARMHF dynamic loader and
+runtime-library set, plus a build-host `readelf` tool for compatibility
+inspection. Per-port libraries should remain with their ports unless evidence
+shows they are broadly shared. The output is an experiment, not a supported
+runtime.
 
 > **Apple Silicon build warning:** The documented ARM64 Docker/Podman setup on
 > M-series Macs cannot complete the ARMHF package build by itself. Installing
@@ -38,8 +39,11 @@ Docker equivalent:
 DOCKER_BUILDKIT=1 docker build --target artifact --output type=local,dest=./out .
 ```
 
-The files will be under `out/armhf-runtime/`. The SDL2 build enables both
-display backends; ports should select one supported by their host session using
+The files will be under `out/armhf-runtime/`, with libraries under `lib/` and
+the build-host `readelf` under `bin/`. The build-host tool is intended for
+inspection on a matching host architecture; the compatibility checker falls
+back to `file` when it cannot run. The SDL2 build enables both display
+backends; ports should select one supported by their host session using
 `SDL_VIDEODRIVER`. The build requires network access
 to Ubuntu's package repositories and the pinned SDL2 release archive. To try a
 different SDL2 release, override `SDL_VERSION` explicitly and record the

@@ -10,7 +10,7 @@ ENV TARGET=arm-linux-gnueabihf
 RUN dpkg --add-architecture armhf \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates cmake curl gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
+      ca-certificates binutils cmake curl gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
       make ninja-build pkg-config \
       libpulse-dev:armhf \
       libwayland-dev:armhf wayland-protocols \
@@ -27,6 +27,10 @@ RUN dpkg --add-architecture armhf \
       libx11-6:armhf libxext6:armhf libxfixes3:armhf \
       libxcursor1:armhf libxi6:armhf libxinerama1:armhf \
       libxrandr2:armhf libxss1:armhf \
+      libasound2t64:armhf \
+      libsdl2-mixer-2.0-0:armhf libsdl2-image-2.0-0:armhf libsdl2-ttf-2.0-0:armhf \
+      libpng16-16t64:armhf libjpeg-turbo8:armhf libfreetype6:armhf \
+      libfontconfig1:armhf libopenal1:armhf \
  && rm -rf /var/lib/apt/lists/*
 
 # Resolve target pkg-config metadata only from ARMHF packages.
@@ -78,17 +82,30 @@ RUN curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-${SD
  && arm-linux-gnueabihf-readelf -d /opt/armhf-runtime/sdl-glx-probe \
       | grep -q 'Shared library: \[libGL.so.1\]'
 
+# Ubuntu Noble's libjpeg-turbo8 has SONAME libjpeg.so.8. Install libjpeg62
+# separately to also provide the common compatibility SONAME libjpeg.so.62.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libjpeg62:armhf \
+ && rm -rf /var/lib/apt/lists/*
+
 # Export only runtime libraries, not the cross-compiler or development files.
 # These packages provide SDL2's direct and transitive runtime dependencies.
-RUN mkdir -p /out/armhf-runtime/lib /out/armhf-runtime/share/licenses \
- && find /opt/armhf-runtime/lib -maxdepth 1 \( -type f -o -type l \) -name '*.so.*' \
-      -exec cp -a -t /out/armhf-runtime/lib/ {} + \
+RUN mkdir -p /out/armhf-runtime/lib /out/armhf-runtime/bin/readelf-libs /out/armhf-runtime/share/licenses \
+ && install -D /usr/bin/readelf /out/armhf-runtime/bin/readelf \
+ && ldd /usr/bin/readelf \
+      | sed -n 's/.*=> \(\/[^ ]*\).*/\1/p' \
+      | while IFS= read -r library; do \
+          case "${library##*/}" in libc.so.*|ld-linux*.so.*) continue ;; esac; \
+          cp -L "$library" /out/armhf-runtime/bin/readelf-libs/; \
+        done \
  && for d in /lib/arm-linux-gnueabihf /usr/lib/arm-linux-gnueabihf; do \
       if [ -d "$d" ]; then \
         find "$d" -maxdepth 1 \( -type f -o -type l \) -name '*.so.*' \
           -exec cp -a -t /out/armhf-runtime/lib/ {} +; \
       fi; \
     done \
+ && find /opt/armhf-runtime/lib -maxdepth 1 \( -type f -o -type l \) -name '*.so.*' \
+      -exec cp -a -t /out/armhf-runtime/lib/ {} + \
  && for link in /out/armhf-runtime/lib/*.so.*; do \
       [ -L "$link" ] || continue; \
       target=$(basename "$(readlink "$link")"); \
