@@ -9,9 +9,10 @@ ENV TARGET=arm-linux-gnueabihf
 
 RUN dpkg --add-architecture armhf \
  && apt-get update \
+ && native_arch="$(dpkg --print-architecture)" \
  && apt-get install -y --no-install-recommends \
       ca-certificates binutils cmake curl gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
-      make ninja-build pkg-config \
+      make ninja-build pkg-config "python3:${native_arch}" "python3-minimal:${native_arch}" \
       libpulse-dev:armhf \
       libwayland-dev:armhf wayland-protocols \
       libxkbcommon-dev:armhf libdecor-0-dev:armhf \
@@ -100,7 +101,8 @@ RUN set -eux; \
       [ -n "$package" ] || continue; \
       deb="/opt/compat-libs/packages/${package}_${version}_armhf.deb"; \
       echo "Fetching compatibility package $package ($version)"; \
-      curl -fsSL "$url" -o "$deb"; \
+      curl --http1.1 --retry 5 --retry-all-errors --retry-delay 2 \
+        --connect-timeout 30 -fsSL "$url" -o "$deb"; \
       test "$(dpkg-deb -f "$deb" Package)" = "$package"; \
       test "$(dpkg-deb -f "$deb" Version)" = "$version"; \
       test "$(dpkg-deb -f "$deb" Architecture)" = armhf; \
