@@ -9,11 +9,13 @@ workflow and does not populate `PortMaster/libs.armhf/`.
 The image cross-compiles SDL2 for ARMHF with X11 and Wayland video support,
 OpenGL and OpenGL ES context support, and PulseAudio. It also packages the
 SDL2 mixer, image, and TTF extensions, ALSA, PNG, JPEG, FreeType, Fontconfig,
-and OpenAL runtime libraries. The output contains the ARMHF dynamic loader and
-runtime-library set, plus a build-host `readelf` tool for compatibility
-inspection. Per-port libraries should remain with their ports unless evidence
-shows they are broadly shared. The output is an experiment, not a supported
-runtime.
+and OpenAL runtime libraries. It also extracts the older ARMHF compatibility
+SONAMEs recommended by the PortMaster CFW guide from pinned Debian 11 packages;
+the package versions and source URLs are listed in `compat-packages.tsv`.
+The output contains the ARMHF dynamic loader and runtime-library set, plus a
+build-host `readelf` tool for compatibility inspection. Per-port libraries
+should remain with their ports unless evidence shows they are broadly shared.
+The output is an experiment, not a supported runtime.
 
 > **Apple Silicon build warning:** The documented ARM64 Docker/Podman setup on
 > M-series Macs cannot complete the ARMHF package build by itself. Installing

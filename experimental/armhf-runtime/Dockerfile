@@ -88,6 +88,34 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends libjpeg62:armhf \
  && rm -rf /var/lib/apt/lists/*
 
+COPY compat-packages.tsv /src/compat-packages.tsv
+
+# Fetch the older Debian 11 SONAMEs recommended by the PortMaster CFW guide.
+# Extract their runtime objects without installing or replacing the build
+# image's newer Ubuntu libraries.
+RUN set -eux; \
+    mkdir -p /opt/compat-libs/lib /opt/compat-libs/packages /opt/compat-libs/root; \
+    printf 'Package\tVersion\tArchitecture\tSHA256\n' > /opt/compat-libs/packages.tsv; \
+    while IFS="$(printf '\t')" read -r package version soname url; do \
+      [ -n "$package" ] || continue; \
+      deb="/opt/compat-libs/packages/${package}_${version}_armhf.deb"; \
+      echo "Fetching compatibility package $package ($version)"; \
+      curl -fsSL "$url" -o "$deb"; \
+      test "$(dpkg-deb -f "$deb" Package)" = "$package"; \
+      test "$(dpkg-deb -f "$deb" Version)" = "$version"; \
+      test "$(dpkg-deb -f "$deb" Architecture)" = armhf; \
+      sha256=$(sha256sum "$deb" | cut -d ' ' -f 1); \
+      printf '%s\t%s\tarmhf\t%s\n' "$package" "$version" "$sha256" >> /opt/compat-libs/packages.tsv; \
+      dpkg-deb -x "$deb" /opt/compat-libs/root; \
+      test -e "/opt/compat-libs/root/usr/lib/arm-linux-gnueabihf/$soname"; \
+      copyright="/opt/compat-libs/root/usr/share/doc/${package}/copyright"; \
+      if [ -f "$copyright" ]; then \
+        install -D "$copyright" "/opt/compat-libs/licenses/${package}-copyright"; \
+      fi; \
+    done < /src/compat-packages.tsv; \
+    find /opt/compat-libs/root/usr/lib/arm-linux-gnueabihf -maxdepth 1 \
+      \( -type f -o -type l \) -name '*.so.*' -exec cp -a -t /opt/compat-libs/lib/ {} +
+
 # Export only runtime libraries, not the cross-compiler or development files.
 # These packages provide SDL2's direct and transitive runtime dependencies.
 RUN mkdir -p /out/armhf-runtime/lib /out/armhf-runtime/bin/readelf-libs /out/armhf-runtime/share/licenses \
@@ -106,6 +134,11 @@ RUN mkdir -p /out/armhf-runtime/lib /out/armhf-runtime/bin/readelf-libs /out/arm
     done \
  && find /opt/armhf-runtime/lib -maxdepth 1 \( -type f -o -type l \) -name '*.so.*' \
       -exec cp -a -t /out/armhf-runtime/lib/ {} + \
+ && find /opt/compat-libs/lib -maxdepth 1 \( -type f -o -type l \) -name '*.so.*' \
+      -exec cp -a -t /out/armhf-runtime/lib/ {} + \
+ && cp -a /opt/compat-libs/packages.tsv /out/armhf-runtime/compat-packages.tsv \
+ && find /opt/compat-libs/licenses -maxdepth 1 -type f \
+      -exec cp -a -t /out/armhf-runtime/share/licenses/ {} + \
  && for link in /out/armhf-runtime/lib/*.so.*; do \
       [ -L "$link" ] || continue; \
       target=$(basename "$(readlink "$link")"); \
